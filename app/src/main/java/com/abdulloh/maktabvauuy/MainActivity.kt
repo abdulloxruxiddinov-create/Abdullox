@@ -2,11 +2,7 @@ package com.abdulloh.maktabvauuy
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
@@ -20,8 +16,6 @@ import android.webkit.WebResourceRequest
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private val fileRequestCode = 701
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,29 +33,6 @@ class MainActivity : Activity() {
                 !request.url.toString().startsWith("file:///android_asset/")
         }
         web.addJavascriptInterface(Bridge(), "Android")
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(
-                webView: WebView?,
-                callback: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?
-            ): Boolean {
-                fileCallback?.onReceiveValue(null)
-                fileCallback = callback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "audio/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                }
-                return try {
-                    startActivityForResult(Intent.createChooser(intent, "Musiqa tanlang"), fileRequestCode)
-                    true
-                } catch (_: Exception) {
-                    fileCallback?.onReceiveValue(null)
-                    fileCallback = null
-                    false
-                }
-            }
-        }
         web.overScrollMode = View.OVER_SCROLL_NEVER
         setContentView(web)
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
@@ -69,6 +40,40 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
+        private var songs: List<Song> = emptyList()
+
+        /** Returns "null" until the user allows access to audio files */
+        @JavascriptInterface
+        fun songs(): String {
+            if (checkSelfPermission(audioPermission()) != PackageManager.PERMISSION_GRANTED) return "null"
+            songs = Player.library(applicationContext)
+            return Player.json(songs)
+        }
+
+        @JavascriptInterface
+        fun askMusic() = runOnUiThread { requestPermissions(arrayOf(audioPermission()), 2) }
+
+        @JavascriptInterface
+        fun play(id: String) = runOnUiThread {
+            val i = songs.indexOfFirst { it.id.toString() == id }
+            if (i >= 0) { Player.queue = songs; Player.play(applicationContext, i) }
+        }
+
+        @JavascriptInterface
+        fun toggle() = runOnUiThread { Player.toggle() }
+
+        @JavascriptInterface
+        fun step(d: Int) = runOnUiThread { Player.step(d) }
+
+        @JavascriptInterface
+        fun seek(fraction: Double) = runOnUiThread { Player.seek(fraction) }
+
+        @JavascriptInterface
+        fun modes(shuffle: Boolean, repeat: Boolean) = runOnUiThread { Player.shuffle = shuffle; Player.repeat = repeat }
+
+        @JavascriptInterface
+        fun musicState(): String = Player.state()
+
         @JavascriptInterface
         fun sync(json: String) = Reminders.save(applicationContext, json)
 
@@ -85,18 +90,12 @@ class MainActivity : Activity() {
         fun test() = Reminders.show(applicationContext, 1, "Mening Kunim", "Bildirishnoma ishlayapti ✅")
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == fileRequestCode) {
-            val result = if (resultCode == RESULT_OK && data != null) {
-                val clip = data.clipData
-                if (clip != null) Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-                else data.data?.let { arrayOf(it) }
-            } else null
-            fileCallback?.onReceiveValue(result)
-            fileCallback = null
-        }
+    private fun audioPermission() =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2) web.evaluateJavascript("window.onMusicPermission && onMusicPermission()", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

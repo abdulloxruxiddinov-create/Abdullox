@@ -9,8 +9,8 @@ android {
         applicationId = "com.abdulloh.maktabvauuy"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
     }
     // Har doim bir xil kalit: yangi APK eskisining ustiga o'rnatiladi
     val ks = rootProject.file("release.p12")
