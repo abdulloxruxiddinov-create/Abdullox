@@ -2,6 +2,8 @@ package com.abdulloh.maktabvauuy
 
 import android.app.*
 import android.content.*
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,7 +11,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 object Reminders {
-    const val CHANNEL = "reminders"
+    const val CHANNEL = "reminders_sound"
     private fun prefs(c: Context) = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
     private fun items(c: Context): List<JSONObject> {
         val a = JSONArray(prefs(c).getString("items", "[]"))
@@ -63,10 +65,21 @@ object Reminders {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
+    fun createChannel(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("reminders")
+        val channel = NotificationChannel(CHANNEL, "Eslatmalar (ovozli)", NotificationManager.IMPORTANCE_HIGH)
+        channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 300, 200, 300)
+        nm.createNotificationChannel(channel)
+    }
+
     fun show(c: Context, id: Int, title: String, text: String) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Eslatmalar", NotificationManager.IMPORTANCE_HIGH))
+        createChannel(c)
         val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c).setDefaults(Notification.DEFAULT_ALL)
